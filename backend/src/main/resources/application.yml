@@ -1,0 +1,91 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  application:
+    name: cloudprep-backend
+
+  # Loads backend/.env (KEY=VALUE lines) if it exists. Real environment variables still win.
+  # Copy .env.example to .env and fill it in. Never commit .env.
+  config:
+    import: optional:file:.env[.properties]
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/cloudprep}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      # Ping idle connections so home/mobile routers don't silently drop them
+      # (that caused the "connection has been closed" warnings).
+      keepalive-time: 60000
+      max-lifetime: 600000
+      connection-timeout: 20000
+      data-source-properties:
+        tcpKeepAlive: true
+        # Turns a batch of INSERTs into one multi-row INSERT (one network round trip).
+        reWriteBatchedInserts: true
+
+  jpa:
+    hibernate:
+      ddl-auto: update          # creates/updates tables automatically
+    open-in-view: false
+    properties:
+      hibernate:
+        default_batch_fetch_size: 50
+        # Send up to 50 INSERT/UPDATE statements per round trip to the database.
+        order_inserts: true
+        order_updates: true
+        jdbc:
+          time_zone: UTC
+          batch_size: 50
+
+  # Gmail SMTP. Create an App Password at https://myaccount.google.com/apppasswords
+  # (2-Step Verification must be on) and put it in MAIL_PASSWORD.
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+          connectiontimeout: 10000
+          timeout: 10000
+          writetimeout: 10000
+
+app:
+  # Where the React app runs. Used for CORS and for links in emails.
+  frontend-url: ${FRONTEND_URL:http://localhost:5173}
+
+  jwt:
+    # Must be at least 32 characters. CHANGE THIS in production.
+    secret: ${JWT_SECRET:change-me-this-is-a-dev-only-secret-key-for-cloudprep-123456}
+    expiration-minutes: ${JWT_EXPIRATION_MINUTES:1440}
+
+  mail:
+    # false = emails are not sent, the verification / reset link is printed in the backend log.
+    enabled: ${MAIL_ENABLED:false}
+    from: ${MAIL_FROM:CloudPrep <no-reply@cloudprep.dev>}
+
+  # First admin account, created on startup if it does not exist.
+  admin:
+    name: ${ADMIN_NAME:CloudPrep Admin}
+    email: ${ADMIN_EMAIL:admin@cloudprep.dev}
+    password: ${ADMIN_PASSWORD:Admin@12345}
+
+  seed:
+    # Loads the AWS Cloud Practitioner (CLF-C02) certification + mock test on first start.
+    enabled: ${SEED_ENABLED:true}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  level:
+    com.cloudprep: INFO
