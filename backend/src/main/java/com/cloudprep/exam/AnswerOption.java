@@ -23,6 +23,10 @@ public class AnswerOption {
     @Column(name = "order_index", nullable = false)
     private int orderIndex;
 
+    /** Why this option is right or wrong. Shown after answering. */
+    @Column(name = "explanation", length = 1000)
+    private String explanation;
+
     protected AnswerOption() {
     }
 
@@ -58,6 +62,14 @@ public class AnswerOption {
 
     public void setCorrect(boolean correct) {
         this.correct = correct;
+    }
+
+    public String getExplanation() {
+        return explanation;
+    }
+
+    public void setExplanation(String explanation) {
+        this.explanation = explanation == null || explanation.isBlank() ? null : explanation.trim();
     }
 
     public int getOrderIndex() {

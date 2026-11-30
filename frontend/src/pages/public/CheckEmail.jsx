@@ -4,8 +4,10 @@ import { MailCheck } from 'lucide-react'
 import { authApi } from '../../api/endpoints'
 import { AuthCard, TextLink } from '../../components/PublicLayout'
 import { Button, useToast } from '../../components/ui'
+import { useTitle } from '../../hooks/useTitle'
 
 export default function CheckEmail() {
+  useTitle('Check your email')
   const [params] = useSearchParams()
   const email = params.get('email') || ''
   const toast = useToast()

@@ -34,6 +34,7 @@ public class DataSeeder implements CommandLineRunner {
     private final UserRepository users;
     private final CertificationRepository certifications;
     private final MockTestRepository mockTests;
+    private final QuestionRepository questions;
     private final PasswordEncoder passwordEncoder;
     private final ObjectMapper mapper;
 
@@ -47,19 +48,21 @@ public class DataSeeder implements CommandLineRunner {
     private boolean seedEnabled;
 
     public DataSeeder(UserRepository users, CertificationRepository certifications, MockTestRepository mockTests,
-                      PasswordEncoder passwordEncoder, ObjectMapper mapper) {
+                      QuestionRepository questions, PasswordEncoder passwordEncoder, ObjectMapper mapper) {
         this.users = users;
         this.certifications = certifications;
         this.mockTests = mockTests;
+        this.questions = questions;
         this.passwordEncoder = passwordEncoder;
         this.mapper = mapper.copy().configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
     }
 
     // ----- JSON shape of a seed file -----
-    record SeedOption(String text, boolean correct) {
+    record SeedOption(String text, boolean correct, String explanation) {
     }
 
-    record SeedQuestion(String domain, QuestionType type, String text, String explanation, List<SeedOption> options) {
+    record SeedQuestion(String domain, QuestionType type, String text, String explanation, String difficulty,
+                        List<String> services, String referenceUrl, String imageUrl, List<SeedOption> options) {
     }
 
     record SeedTest(String title, String description, Boolean published, List<SeedQuestion> questions) {
@@ -103,10 +106,12 @@ public class DataSeeder implements CommandLineRunner {
             try (InputStream in = file.getInputStream()) {
                 seed = mapper.readValue(in, SeedCertification.class);
             }
-            if (certifications.existsByCodeIgnoreCase(seed.code())) {
-                continue;
+            var existing = certifications.findByCodeIgnoreCase(seed.code());
+            if (existing.isPresent()) {
+                backfill(existing.get(), seed);
+            } else {
+                importCertification(seed);
             }
-            importCertification(seed);
         }
     }
 
@@ -146,9 +151,12 @@ public class DataSeeder implements CommandLineRunner {
                 q.setType(type);
                 q.setOrderIndex(order++);
                 q.setDomain(sq.domain() == null ? null : byName.get(sq.domain().toLowerCase()));
+                applyExtras(q, sq);
                 int o = 0;
                 for (SeedOption so : sq.options()) {
-                    q.addOption(new AnswerOption(so.text().trim(), so.correct(), o++));
+                    AnswerOption opt = new AnswerOption(so.text().trim(), so.correct(), o++);
+                    opt.setExplanation(so.explanation());
+                    q.addOption(opt);
                 }
                 test.addQuestion(q);
                 questionTotal++;
@@ -156,5 +164,65 @@ public class DataSeeder implements CommandLineRunner {
             mockTests.save(test);
         }
         log.info("Seeded certification {} with {} test(s) and {} questions", seed.code(), seed.tests().size(), questionTotal);
+    }
+
+    private static void applyExtras(Question q, SeedQuestion sq) {
+        q.setDifficulty(QuestionRules.parseDifficulty(sq.difficulty()));
+        q.setServiceList(QuestionRules.cleanServices(sq.services()));
+        q.setReferenceUrl(QuestionRules.checkUrl(sq.referenceUrl(), "Reference link"));
+        q.setImageUrl(QuestionRules.checkUrl(sq.imageUrl(), "Image link"));
+    }
+
+    /**
+     * The certification was seeded by an older version: fill in difficulty, service tags, links and
+     * per-option notes on matching questions. Only empty fields are filled, so admin edits are kept.
+     * Questions are matched by test title + question text, options by text.
+     */
+    private void backfill(Certification cert, SeedCertification seed) {
+        int updated = 0;
+        for (MockTest test : mockTests.findByCertificationIdOrderByIdAsc(cert.getId())) {
+            SeedTest st = seed.tests().stream().filter(t -> t.title().equalsIgnoreCase(test.getTitle())).findFirst().orElse(null);
+            if (st == null) continue;
+            Map<String, SeedQuestion> byText = new HashMap<>();
+            st.questions().forEach(sq -> byText.put(norm(sq.text()), sq));
+            for (Question q : questions.findByMockTestIdOrderByOrderIndexAscIdAsc(test.getId())) {
+                SeedQuestion sq = byText.get(norm(q.getText()));
+                if (sq == null) continue;
+                boolean changed = false;
+                if (q.getDifficulty() == null && sq.difficulty() != null) {
+                    q.setDifficulty(QuestionRules.parseDifficulty(sq.difficulty()));
+                    changed = true;
+                }
+                if (q.serviceList().isEmpty() && sq.services() != null && !sq.services().isEmpty()) {
+                    q.setServiceList(QuestionRules.cleanServices(sq.services()));
+                    changed = true;
+                }
+                if (q.getReferenceUrl() == null && sq.referenceUrl() != null) {
+                    q.setReferenceUrl(QuestionRules.checkUrl(sq.referenceUrl(), "Reference link"));
+                    changed = true;
+                }
+                if (q.getImageUrl() == null && sq.imageUrl() != null) {
+                    q.setImageUrl(QuestionRules.checkUrl(sq.imageUrl(), "Image link"));
+                    changed = true;
+                }
+                Map<String, SeedOption> opts = new HashMap<>();
+                sq.options().forEach(so -> opts.put(norm(so.text()), so));
+                for (AnswerOption o : q.getOptions()) {
+                    SeedOption so = opts.get(norm(o.getText()));
+                    if (o.getExplanation() == null && so != null && so.explanation() != null) {
+                        o.setExplanation(so.explanation());
+                        changed = true;
+                    }
+                }
+                if (changed) updated++;
+            }
+        }
+        if (updated > 0) {
+            log.info("Added study details to {} existing {} question(s)", updated, cert.getCode());
+        }
+    }
+
+    private static String norm(String s) {
+        return s == null ? "" : s.trim().replaceAll("\\s+", " ").toLowerCase();
     }
 }

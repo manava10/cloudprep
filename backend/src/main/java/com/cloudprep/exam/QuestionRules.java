@@ -13,6 +13,42 @@ public final class QuestionRules {
     private QuestionRules() {
     }
 
+    /** Accepts null/blank (no link) or an absolute http(s) URL; anything else (javascript:, data:) is rejected. */
+    public static String checkUrl(String url, String label) {
+        if (url == null || url.isBlank()) return null;
+        String u = url.trim();
+        String lower = u.toLowerCase();
+        if (!(lower.startsWith("https://") || lower.startsWith("http://")) || u.length() > 1000 || u.contains(" ")) {
+            throw ApiException.badRequest(label + " must be a full http(s) link");
+        }
+        return u;
+    }
+
+    /** Parses EASY / medium / "Hard" etc. Null or blank means "not set". */
+    public static Difficulty parseDifficulty(String value) {
+        if (value == null || value.isBlank()) return null;
+        try {
+            return Difficulty.valueOf(value.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw ApiException.badRequest("Difficulty must be EASY, MEDIUM or HARD (got '" + value + "')");
+        }
+    }
+
+    /** Trims, drops blanks and duplicates, and caps tag length so the column can't overflow. */
+    public static List<String> cleanServices(List<String> services) {
+        if (services == null) return List.of();
+        List<String> out = new java.util.ArrayList<>();
+        for (String s : services) {
+            if (s == null) continue;
+            String t = s.trim().replace(",", " ");
+            if (t.isEmpty()) continue;
+            if (t.length() > 60) throw ApiException.badRequest("Service tag is too long: '" + t + "'");
+            if (out.stream().noneMatch(x -> x.equalsIgnoreCase(t))) out.add(t);
+        }
+        if (out.size() > 8) throw ApiException.badRequest("Use at most 8 service tags per question");
+        return out;
+    }
+
     /**
      * Works out the question type from the number of correct options when {@code requested} is null,
      * and checks that the options are consistent with the type.

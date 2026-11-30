@@ -1,6 +1,7 @@
 package com.cloudprep.admin;
 
 import com.cloudprep.attempt.AttemptMode;
+import com.cloudprep.exam.Difficulty;
 import com.cloudprep.exam.QuestionType;
 import com.cloudprep.user.Role;
 import jakarta.validation.Valid;
@@ -61,28 +62,40 @@ public final class AdminDtos {
 
     public record OptionRequest(Long id,
                                 @NotBlank(message = "Option text is required") @Size(max = 1000) String text,
-                                boolean correct) {
+                                boolean correct,
+                                /** Why this option is right or wrong (optional). */
+                                @Size(max = 1000) String explanation) {
     }
 
     public record QuestionRequest(Long domainId,
                                   QuestionType type,
                                   @NotBlank(message = "Question text is required") @Size(max = 4000) String text,
                                   @Size(max = 4000) String explanation,
+                                  Difficulty difficulty,
+                                  List<String> services,
+                                  @Size(max = 1000) String referenceUrl,
+                                  @Size(max = 1000) String imageUrl,
                                   @NotNull(message = "Options are required") @Size(min = 2, max = 8, message = "Add 2 to 8 options")
                                   @Valid List<OptionRequest> options) {
     }
 
-    public record AdminOption(Long id, String text, boolean correct) {
+    public record AdminOption(Long id, String text, boolean correct, String explanation) {
     }
 
     public record AdminQuestion(Long id, int orderIndex, Long domainId, String domainName, QuestionType type,
-                                String text, String explanation, List<AdminOption> options) {
+                                String text, String explanation, Difficulty difficulty, List<String> services,
+                                String referenceUrl, String imageUrl, List<AdminOption> options) {
     }
 
-    public record ImportOption(String text, boolean correct) {
+    public record ImportOption(String text, boolean correct, String explanation) {
     }
 
     public record ImportQuestion(String domain, QuestionType type, String text, String explanation,
+                                 /** EASY, MEDIUM or HARD (any case). */
+                                 String difficulty,
+                                 List<String> services,
+                                 String referenceUrl,
+                                 String imageUrl,
                                  List<ImportOption> options) {
     }
 

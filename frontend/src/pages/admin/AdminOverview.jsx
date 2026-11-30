@@ -1,10 +1,12 @@
 import { Link } from 'react-router-dom'
 import { adminApi } from '../../api/endpoints'
 import { Badge, Button, ErrorState, PageSkeleton, useLoad } from '../../components/ui'
+import { useTitle } from '../../hooks/useTitle'
 import { formatDateTime, pct } from '../../lib/format'
 
 export default function AdminOverview() {
-  const { data, error, loading, reload } = useLoad(() => adminApi.stats(), [])
+  useTitle('Admin overview')
+  const { data, error, loading, reload } = useLoad(({ signal }) => adminApi.stats({ signal }), [])
   if (loading) return <PageSkeleton />
   if (error) return <ErrorState error={error} onRetry={reload} />
 
@@ -36,38 +38,65 @@ export default function AdminOverview() {
         {data.recentAttempts.length === 0 ? (
           <p className="mt-3 panel px-5 py-8 text-center text-ink-soft">No one has submitted a test yet.</p>
         ) : (
-          <div className="mt-3 panel overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-[15px]">
-              <thead>
-                <tr className="border-b border-rule text-sm text-ink-soft">
-                  <th className="px-5 py-3 font-semibold">Student</th>
-                  <th className="px-3 py-3 font-semibold">Test</th>
-                  <th className="px-3 py-3 font-semibold">Mode</th>
-                  <th className="px-3 py-3 text-right font-semibold">Score</th>
-                  <th className="px-5 py-3 font-semibold">Submitted</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-rule">
-                {data.recentAttempts.map((a) => (
-                  <tr key={a.id}>
-                    <td className="px-5 py-3">
-                      <div className="font-semibold">{a.userName}</div>
-                      <div className="text-sm text-muted">{a.userEmail}</div>
-                    </td>
-                    <td className="px-3 py-3">
-                      {a.testTitle} <span className="text-muted">({a.certificationCode})</span>
-                    </td>
-                    <td className="px-3 py-3 text-ink-soft">{a.mode === 'EXAM' ? 'Exam' : 'Practice'}</td>
-                    <td className="px-3 py-3 text-right">
-                      <span className="mr-2 font-bold tnum">{pct(a.scorePercent)}</span>
+          <>
+            {/* Mobile card layout */}
+            <ul className="mt-3 space-y-2.5 md:hidden">
+              {data.recentAttempts.map((a) => (
+                <li key={a.id} className="panel px-4 py-3.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold">{a.userName}</div>
+                      <div className="truncate text-xs text-muted">{a.userEmail}</div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="font-bold tnum">{pct(a.scorePercent)}</span>
                       {a.passed ? <Badge tone="pass">Pass</Badge> : <Badge tone="fail">Fail</Badge>}
-                    </td>
-                    <td className="px-5 py-3 text-ink-soft">{formatDateTime(a.submittedAt)}</td>
+                    </div>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-2 text-xs text-ink-soft">
+                    <span>
+                      {a.testTitle} ({a.certificationCode}) · {a.mode === 'EXAM' ? 'Exam' : 'Practice'}
+                    </span>
+                    <span className="text-muted">{formatDateTime(a.submittedAt)}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            {/* Desktop table layout */}
+            <div className="mt-3 panel hidden overflow-x-auto md:block">
+              <table className="w-full text-left text-[15px]">
+                <thead>
+                  <tr className="border-b border-rule text-sm text-ink-soft">
+                    <th className="px-5 py-3 font-semibold">Student</th>
+                    <th className="px-3 py-3 font-semibold">Test</th>
+                    <th className="px-3 py-3 font-semibold">Mode</th>
+                    <th className="px-3 py-3 text-right font-semibold">Score</th>
+                    <th className="px-5 py-3 font-semibold">Submitted</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-rule">
+                  {data.recentAttempts.map((a) => (
+                    <tr key={a.id} className="hover:bg-paper/50">
+                      <td className="px-5 py-3">
+                        <div className="font-semibold">{a.userName}</div>
+                        <div className="text-sm text-muted">{a.userEmail}</div>
+                      </td>
+                      <td className="px-3 py-3">
+                        {a.testTitle} <span className="text-muted">({a.certificationCode})</span>
+                      </td>
+                      <td className="px-3 py-3 text-ink-soft">{a.mode === 'EXAM' ? 'Exam' : 'Practice'}</td>
+                      <td className="px-3 py-3 text-right">
+                        <span className="mr-2 font-bold tnum">{pct(a.scorePercent)}</span>
+                        {a.passed ? <Badge tone="pass">Pass</Badge> : <Badge tone="fail">Fail</Badge>}
+                      </td>
+                      <td className="px-5 py-3 text-ink-soft">{formatDateTime(a.submittedAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
 
@@ -84,9 +113,9 @@ export default function AdminOverview() {
 
 function Stat({ label, value, note }) {
   return (
-    <div className="px-5 py-5">
-      <dt className="text-sm text-ink-soft">{label}</dt>
-      <dd className="mt-1 text-3xl font-bold tnum wide">{value}</dd>
+    <div className="px-4 py-4 sm:px-5 sm:py-5">
+      <dt className="text-xs text-ink-soft sm:text-sm">{label}</dt>
+      <dd className="mt-1 text-2xl font-bold tnum wide sm:text-3xl">{value}</dd>
       {note && <dd className="text-xs text-muted">{note}</dd>}
     </div>
   )

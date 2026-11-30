@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { adminApi } from '../../api/endpoints'
-import { Button, ConfirmModal, Field, FormError, PageSkeleton, cx, useToast } from '../../components/ui'
+import { Button, ConfirmModal, Field, FormError, PageSkeleton, cx, invalidateCache, useToast } from '../../components/ui'
+import { useTitle } from '../../hooks/useTitle'
 
 const EMPTY = {
   code: '',
@@ -15,6 +16,73 @@ const EMPTY = {
   active: true,
   domains: [{ id: null, name: '', weightPercent: 0 }],
 }
+
+/** One-click official AWS exam guide presets for quick admin setup. */
+const AWS_PRESETS = [
+  {
+    code: 'SAA-C03',
+    name: 'AWS Certified Solutions Architect – Associate',
+    level: 'ASSOCIATE',
+    description: 'Design resilient, high-performing, secure and cost-optimized architectures on AWS.',
+    durationMinutes: 130,
+    questionsPerTest: 65,
+    passingScore: 720,
+    domains: [
+      { id: null, name: 'Design Secure Architectures', weightPercent: 30 },
+      { id: null, name: 'Design Resilient Architectures', weightPercent: 26 },
+      { id: null, name: 'Design High-Performing Architectures', weightPercent: 24 },
+      { id: null, name: 'Design Cost-Optimized Architectures', weightPercent: 20 },
+    ],
+  },
+  {
+    code: 'DVA-C02',
+    name: 'AWS Certified Developer – Associate',
+    level: 'ASSOCIATE',
+    description: 'Develop, deploy, secure and troubleshoot cloud-native applications on AWS.',
+    durationMinutes: 130,
+    questionsPerTest: 65,
+    passingScore: 720,
+    domains: [
+      { id: null, name: 'Development with AWS Services', weightPercent: 32 },
+      { id: null, name: 'Security', weightPercent: 26 },
+      { id: null, name: 'Deployment', weightPercent: 24 },
+      { id: null, name: 'Troubleshooting and Optimization', weightPercent: 18 },
+    ],
+  },
+  {
+    code: 'SOA-C02',
+    name: 'AWS Certified SysOps Administrator – Associate',
+    level: 'ASSOCIATE',
+    description: 'Deploy, manage, monitor and operate secure workloads on AWS.',
+    durationMinutes: 130,
+    questionsPerTest: 65,
+    passingScore: 720,
+    domains: [
+      { id: null, name: 'Monitoring, Logging, and Remediation', weightPercent: 20 },
+      { id: null, name: 'Reliability and Business Continuity', weightPercent: 16 },
+      { id: null, name: 'Deployment, Provisioning, and Automation', weightPercent: 18 },
+      { id: null, name: 'Security and Compliance', weightPercent: 16 },
+      { id: null, name: 'Networking and Content Delivery', weightPercent: 18 },
+      { id: null, name: 'Cost and Performance Optimization', weightPercent: 12 },
+    ],
+  },
+  {
+    code: 'AIF-C01',
+    name: 'AWS Certified AI Practitioner',
+    level: 'FOUNDATIONAL',
+    description: 'Core AI, ML and generative AI concepts, foundation models and responsible AI on AWS.',
+    durationMinutes: 90,
+    questionsPerTest: 65,
+    passingScore: 700,
+    domains: [
+      { id: null, name: 'Fundamentals of AI and ML', weightPercent: 20 },
+      { id: null, name: 'Fundamentals of Generative AI', weightPercent: 24 },
+      { id: null, name: 'Applications of Foundation Models', weightPercent: 28 },
+      { id: null, name: 'Guidelines for Responsible AI', weightPercent: 14 },
+      { id: null, name: 'Security, Compliance, and Governance for AI Solutions', weightPercent: 14 },
+    ],
+  },
+]
 
 export default function AdminCertificationForm() {
   const { certId } = useParams()
@@ -29,6 +97,8 @@ export default function AdminCertificationForm() {
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [stats, setStats] = useState(null)
+
+  useTitle(editing ? `Edit ${form.code || 'certification'}` : 'Add certification')
 
   useEffect(() => {
     if (!editing) return
@@ -58,6 +128,13 @@ export default function AdminCertificationForm() {
   const addDomain = () => setForm((f) => ({ ...f, domains: [...f.domains, { id: null, name: '', weightPercent: 0 }] }))
   const removeDomain = (i) => setForm((f) => ({ ...f, domains: f.domains.filter((_, j) => j !== i) }))
 
+  const applyPreset = (preset) => {
+    setForm({ ...preset, active: true, domains: preset.domains.map((d) => ({ ...d })) })
+    setFieldErrors({})
+    setError('')
+    toast(`Filled ${preset.code} preset — double-check weights against the current AWS exam guide.`, 'info')
+  }
+
   const totalWeight = form.domains.reduce((s, d) => s + (Number(d.weightPercent) || 0), 0)
 
   const submit = async (e) => {
@@ -77,6 +154,7 @@ export default function AdminCertificationForm() {
     setSaving(true)
     try {
       const saved = editing ? await adminApi.updateCertification(certId, body) : await adminApi.createCertification(body)
+      invalidateCache('public-certs', 'certs', 'cert:', 'dashboard')
       toast(editing ? 'Certification saved.' : 'Certification added. Now create its first mock test.')
       navigate(`/admin/certifications/${saved.id}`)
     } catch (err) {
@@ -91,6 +169,7 @@ export default function AdminCertificationForm() {
     setDeleting(true)
     try {
       await adminApi.deleteCertification(certId)
+      invalidateCache('public-certs', 'certs', 'cert:', 'dashboard')
       toast('Certification deleted.')
       navigate('/admin/certifications')
     } catch (err) {
@@ -112,7 +191,32 @@ export default function AdminCertificationForm() {
       <h1 className="mt-3 text-3xl font-bold wide">{editing ? `Edit ${form.code}` : 'Add certification'}</h1>
       <p className="mt-1 text-ink-soft">Use the values from the official AWS exam guide so the mock feels like the real exam.</p>
 
-      <form onSubmit={submit} className="mt-8 space-y-8">
+      {!editing && (
+        <section className="mt-6 panel px-5 py-4">
+          <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+            <Sparkles className="size-4 text-pen" aria-hidden /> Quick-fill from AWS exam guide presets
+          </div>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {AWS_PRESETS.map((p) => (
+              <button
+                key={p.code}
+                type="button"
+                onClick={() => applyPreset(p)}
+                className={cx(
+                  'rounded-[6px] border px-3 py-1.5 text-xs font-semibold transition-colors',
+                  form.code === p.code
+                    ? 'border-pen bg-pen-wash text-pen-dark'
+                    : 'border-rule-strong bg-sheet text-ink-soft hover:border-ink-soft hover:text-ink',
+                )}
+              >
+                {p.code} · {p.level.charAt(0) + p.level.slice(1).toLowerCase()}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <form onSubmit={submit} className="mt-6 space-y-8">
         <FormError message={error} />
 
         <section className="panel space-y-5 px-6 py-6">

@@ -57,6 +57,14 @@ public class AttemptAnswer {
     @Column(name = "answered_at")
     private Instant answeredAt;
 
+    /** Seconds the student spent looking at this question (summed over visits). Null = 0. */
+    @Column(name = "time_spent_seconds")
+    private Integer timeSpentSeconds;
+
+    /** The shuffled order of option ids for this attempt, e.g. "53,51,54,52". Null = original order. */
+    @Column(name = "option_order", length = 200)
+    private String optionOrder;
+
     protected AttemptAnswer() {
     }
 
@@ -122,6 +130,22 @@ public class AttemptAnswer {
 
     public void setCorrect(Boolean correct) {
         this.correct = correct;
+    }
+
+    public int getTimeSpentSeconds() {
+        return timeSpentSeconds == null ? 0 : timeSpentSeconds;
+    }
+
+    public void addTimeSpent(int seconds) {
+        this.timeSpentSeconds = getTimeSpentSeconds() + Math.max(0, seconds);
+    }
+
+    public String getOptionOrder() {
+        return optionOrder;
+    }
+
+    public void setOptionOrder(String optionOrder) {
+        this.optionOrder = optionOrder;
     }
 
     public Instant getAnsweredAt() {

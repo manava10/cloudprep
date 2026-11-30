@@ -1,18 +1,35 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, BookOpen, Timer } from 'lucide-react'
+import { ArrowLeft, BookOpen, Timer, Trash2 } from 'lucide-react'
 import { attemptApi, catalogApi } from '../../api/endpoints'
 import { DomainWeightBar } from '../../components/CertificationList'
-import { Badge, Button, EmptyState, ErrorState, Modal, PageSkeleton, invalidateCache, primeCache, useLoad, useToast } from '../../components/ui'
+import {
+  Badge,
+  Button,
+  ConfirmModal,
+  EmptyState,
+  ErrorState,
+  Modal,
+  PageSkeleton,
+  invalidateCache,
+  primeCache,
+  useLoad,
+  useToast,
+} from '../../components/ui'
+import { useTitle } from '../../hooks/useTitle'
 import { formatDate, levelLabel } from '../../lib/format'
 
 export default function CertificationPage() {
   const { certId } = useParams()
   const navigate = useNavigate()
   const toast = useToast()
-  const { data, error, loading, reload } = useLoad(() => catalogApi.certification(certId), [certId], `cert:${certId}`)
+  const { data, error, loading, reload } = useLoad(({ signal }) => catalogApi.certification(certId, { signal }), [certId], `cert:${certId}`)
   const [pending, setPending] = useState(null) // { test, mode }
   const [starting, setStarting] = useState(false)
+  const [discardTarget, setDiscardTarget] = useState(null) // { attemptId, title, mode }
+  const [discarding, setDiscarding] = useState(false)
+
+  useTitle(data?.certification ? `${data.certification.code} mock tests` : 'Certification')
 
   if (loading) return <PageSkeleton />
   if (error) return <ErrorState error={error} onRetry={reload} />
@@ -28,6 +45,27 @@ export default function CertificationPage() {
     } catch (err) {
       toast(err.message, 'error')
       setStarting(false)
+    }
+  }
+
+  const confirmDiscard = async () => {
+    if (!discardTarget) return
+    setDiscarding(true)
+    try {
+      await attemptApi.discard(discardTarget.attemptId)
+      try {
+        localStorage.removeItem(`cloudprep.struck.${discardTarget.attemptId}`)
+      } catch {
+        /* ignore */
+      }
+      invalidateCache('dashboard', 'history', 'cert:')
+      toast('Unfinished attempt discarded.')
+      setDiscardTarget(null)
+      reload()
+    } catch (err) {
+      toast(err.message, 'error')
+    } finally {
+      setDiscarding(false)
     }
   }
 
@@ -100,20 +138,45 @@ export default function CertificationPage() {
                   </div>
                 )}
               </div>
-              <div className="mt-4 flex flex-wrap gap-2 border-t border-rule pt-4">
+              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-rule pt-4">
                 {t.inProgressExamAttemptId ? (
-                  <Button to={`/attempts/${t.inProgressExamAttemptId}`}>
-                    <Timer className="size-4" /> Resume exam
-                  </Button>
+                  <div className="inline-flex items-center gap-1">
+                    <Button to={`/attempts/${t.inProgressExamAttemptId}`}>
+                      <Timer className="size-4" /> Resume exam
+                    </Button>
+                    <Button
+                      variant="dangerGhost"
+                      size="sm"
+                      className="h-10 px-2.5"
+                      onClick={() => setDiscardTarget({ attemptId: t.inProgressExamAttemptId, title: t.title, mode: 'exam' })}
+                      aria-label={`Discard in-progress exam for ${t.title}`}
+                      title="Discard unfinished exam"
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
                 ) : (
                   <Button onClick={() => setPending({ test: t, mode: 'EXAM' })} disabled={!t.questionCount}>
                     <Timer className="size-4" /> {t.attemptCount ? 'Retake in exam mode' : 'Start in exam mode'}
                   </Button>
                 )}
+
                 {t.inProgressPracticeAttemptId ? (
-                  <Button variant="secondary" to={`/attempts/${t.inProgressPracticeAttemptId}`}>
-                    <BookOpen className="size-4" /> Resume practice
-                  </Button>
+                  <div className="inline-flex items-center gap-1">
+                    <Button variant="secondary" to={`/attempts/${t.inProgressPracticeAttemptId}`}>
+                      <BookOpen className="size-4" /> Resume practice
+                    </Button>
+                    <Button
+                      variant="dangerGhost"
+                      size="sm"
+                      className="h-10 px-2.5"
+                      onClick={() => setDiscardTarget({ attemptId: t.inProgressPracticeAttemptId, title: t.title, mode: 'practice' })}
+                      aria-label={`Discard in-progress practice for ${t.title}`}
+                      title="Discard unfinished practice"
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
                 ) : (
                   <Button variant="secondary" onClick={() => setPending({ test: t, mode: 'PRACTICE' })} disabled={!t.questionCount}>
                     <BookOpen className="size-4" /> Practice mode
@@ -157,6 +220,19 @@ export default function CertificationPage() {
           </ul>
         )}
       </Modal>
+
+      <ConfirmModal
+        open={Boolean(discardTarget)}
+        onClose={() => !discarding && setDiscardTarget(null)}
+        title={`Discard unfinished ${discardTarget?.mode}?`}
+        confirmLabel="Discard attempt"
+        danger
+        loading={discarding}
+        onConfirm={confirmDiscard}
+      >
+        This permanently deletes your saved progress for <strong className="text-ink">{discardTarget?.title}</strong> so you can
+        start fresh.
+      </ConfirmModal>
     </div>
   )
 }

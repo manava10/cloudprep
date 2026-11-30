@@ -1,4 +1,4 @@
-// Small fetch wrapper: adds the JWT, parses JSON and turns backend errors into ApiError.
+// Small fetch wrapper: adds the JWT, parses JSON, supports AbortSignal/keepalive and turns backend errors into ApiError.
 const BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
 const TOKEN_KEY = 'cloudprep.token'
 
@@ -22,7 +22,7 @@ export function setUnauthorizedHandler(fn) {
   onUnauthorized = fn
 }
 
-export async function request(method, path, body) {
+export async function request(method, path, body, options = {}) {
   const headers = { Accept: 'application/json' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   const token = tokenStore.get()
@@ -34,8 +34,13 @@ export async function request(method, path, body) {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: options.signal,
+      keepalive: options.keepalive,
     })
-  } catch {
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new ApiError(0, 'ABORTED', 'Request cancelled.')
+    }
     throw new ApiError(0, 'NETWORK', "Can't reach the server. Check that the backend is running.")
   }
 
@@ -63,9 +68,9 @@ export async function request(method, path, body) {
 }
 
 export const api = {
-  get: (p) => request('GET', p),
-  post: (p, b) => request('POST', p, b ?? {}),
-  put: (p, b) => request('PUT', p, b ?? {}),
-  patch: (p, b) => request('PATCH', p, b ?? {}),
-  del: (p) => request('DELETE', p),
+  get: (p, opts) => request('GET', p, undefined, opts),
+  post: (p, b, opts) => request('POST', p, b ?? {}, opts),
+  put: (p, b, opts) => request('PUT', p, b ?? {}, opts),
+  patch: (p, b, opts) => request('PATCH', p, b ?? {}, opts),
+  del: (p, opts) => request('DELETE', p, undefined, opts),
 }

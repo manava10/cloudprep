@@ -67,7 +67,12 @@ public class AttemptService {
             attempt.setDeadline(attempt.getStartedAt().plus(Duration.ofMinutes(test.getCertification().getDurationMinutes())));
         }
         for (int i = 0; i < list.size(); i++) {
-            attempt.addAnswer(new AttemptAnswer(list.get(i), i + 1));
+            Question q = list.get(i);
+            AttemptAnswer ans = new AttemptAnswer(q, i + 1);
+            List<Long> ids = new ArrayList<>(q.getOptions().stream().map(AnswerOption::getId).toList());
+            Collections.shuffle(ids);
+            ans.setOptionOrder(joinIds(ids));
+            attempt.addAnswer(ans);
         }
         attempts.save(attempt);
         return toSession(attempt);
@@ -111,6 +116,10 @@ public class AttemptService {
         if (req.flagged() != null) {
             answer.setFlagged(req.flagged());
         }
+        if (req.timeSpentSeconds() != null && req.timeSpentSeconds() > 0) {
+            // Clamp so a tab left open overnight can't distort the stats.
+            answer.addTimeSpent(Math.min(req.timeSpentSeconds(), 3600));
+        }
         return new SavedAnswer(questionId, new LinkedHashSet<>(answer.getSelectedOptionIds()), answer.isFlagged());
     }
 
@@ -129,7 +138,10 @@ public class AttemptService {
         boolean correct = grade(answer);
         answer.setChecked(true);
         answer.setCorrect(correct);
-        return new CheckResult(questionId, correct, q.correctOptionIds(), q.getExplanation());
+        List<OptionNote> notes = orderedOptions(answer).stream()
+                .map(o -> new OptionNote(o.getId(), o.getExplanation())).toList();
+        return new CheckResult(questionId, correct, q.correctOptionIds(), q.getExplanation(), notes, q.getReferenceUrl(),
+                q.serviceList());
     }
 
     @Transactional
@@ -242,13 +254,19 @@ public class AttemptService {
             return new SessionQuestion(
                     q.getId(), ans.getPosition(), q.getText(), q.getType(), q.correctCount(),
                     domainName(q),
-                    q.getOptions().stream().map(o -> new SessionOption(o.getId(), o.getText())).toList(),
+                    orderedOptions(ans).stream()
+                            .map(o -> new SessionOption(o.getId(), o.getText(), reveal ? o.getExplanation() : null)).toList(),
                     new LinkedHashSet<>(ans.getSelectedOptionIds()),
                     ans.isFlagged(),
                     ans.isChecked(),
                     reveal ? ans.getCorrect() : null,
                     reveal ? q.correctOptionIds() : null,
-                    reveal ? q.getExplanation() : null);
+                    reveal ? q.getExplanation() : null,
+                    practice ? q.getDifficulty() : null,
+                    reveal ? q.serviceList() : List.of(), // service names would give the answer away
+                    q.getImageUrl(),
+                    reveal ? q.getReferenceUrl() : null,
+                    ans.getTimeSpentSeconds());
         }).toList();
 
         return new AttemptSession(a.getId(), a.getMode(), a.getStatus(), test.getId(), test.getTitle(),
@@ -261,6 +279,9 @@ public class AttemptService {
         // Keep the exam-guide order of domains.
         a.getMockTest().getCertification().getDomains().forEach(d -> byDomain.put(d.getName(), new int[2]));
 
+        Map<Difficulty, int[]> byDifficulty = new EnumMap<>(Difficulty.class);
+        long timeSum = 0;
+        int timed = 0;
         int unanswered = 0;
         List<ReviewQuestion> review = new ArrayList<>();
         for (AttemptAnswer ans : a.getAnswers()) {
@@ -270,10 +291,21 @@ public class AttemptService {
             int[] counts = byDomain.computeIfAbsent(domainName(q), k -> new int[2]);
             counts[0]++;
             if (correct) counts[1]++;
+            if (q.getDifficulty() != null) {
+                int[] d = byDifficulty.computeIfAbsent(q.getDifficulty(), k -> new int[2]);
+                d[0]++;
+                if (correct) d[1]++;
+            }
+            if (ans.getTimeSpentSeconds() > 0) {
+                timeSum += ans.getTimeSpentSeconds();
+                timed++;
+            }
             review.add(new ReviewQuestion(q.getId(), ans.getPosition(), q.getText(), q.getType(), domainName(q),
-                    q.getOptions().stream().map(o -> new ReviewOption(o.getId(), o.getText(), o.isCorrect())).toList(),
+                    orderedOptions(ans).stream()
+                            .map(o -> new ReviewOption(o.getId(), o.getText(), o.isCorrect(), o.getExplanation())).toList(),
                     new LinkedHashSet<>(ans.getSelectedOptionIds()), ans.isAnswered(), correct, ans.isFlagged(),
-                    q.getExplanation()));
+                    q.getExplanation(), q.getDifficulty(), q.serviceList(), q.getImageUrl(), q.getReferenceUrl(),
+                    ans.getTimeSpentSeconds()));
         }
 
         List<DomainScore> domainScores = new ArrayList<>();
@@ -283,11 +315,44 @@ public class AttemptService {
             }
         });
 
+        List<DifficultyScore> difficultyScores = new ArrayList<>();
+        byDifficulty.forEach((d, c) ->
+                difficultyScores.add(new DifficultyScore(d, c[0], c[1], Math.round(1000.0 * c[1] / c[0]) / 10.0)));
+
         int correctCount = a.getCorrectCount() == null ? 0 : a.getCorrectCount();
         long taken = a.getSubmittedAt() == null ? 0 : Duration.between(a.getStartedAt(), a.getSubmittedAt()).getSeconds();
         return new AttemptResult(AttemptSummary.from(a), a.getMockTest().getCertification().getPassingScore(),
                 Math.max(0, taken), a.isAutoSubmitted(), a.getTotalQuestions() - correctCount - unanswered, unanswered,
-                domainScores, review);
+                domainScores, difficultyScores, timed == 0 ? 0 : Math.round((double) timeSum / timed), review);
+    }
+
+    /** Options in the order this attempt shows them (shuffled at start; original order for older attempts). */
+    private static List<AnswerOption> orderedOptions(AttemptAnswer ans) {
+        List<AnswerOption> options = ans.getQuestion().getOptions();
+        String order = ans.getOptionOrder();
+        if (order == null || order.isBlank()) return options;
+        Map<Long, Integer> rank = new HashMap<>();
+        String[] parts = order.split(",");
+        for (int i = 0; i < parts.length; i++) {
+            try {
+                rank.put(Long.parseLong(parts[i].trim()), i);
+            } catch (NumberFormatException ignored) {
+                // corrupt entry: fall back to original position below
+            }
+        }
+        List<AnswerOption> sorted = new ArrayList<>(options);
+        // Options added after the attempt started go last, in their original order.
+        sorted.sort(Comparator.comparingInt(o -> rank.getOrDefault(o.getId(), Integer.MAX_VALUE)));
+        return sorted;
+    }
+
+    private static String joinIds(List<Long> ids) {
+        StringBuilder sb = new StringBuilder();
+        for (Long id : ids) {
+            if (sb.length() > 0) sb.append(',');
+            sb.append(id);
+        }
+        return sb.toString();
     }
 
     private static String domainName(Question q) {

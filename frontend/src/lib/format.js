@@ -35,6 +35,15 @@ export function formatDuration(totalSeconds) {
   return `${s} s`
 }
 
+/** Short form for per-question times: 45 -> "45s", 95 -> "1m 35s" */
+export function formatShortDuration(totalSeconds) {
+  const s = Math.max(0, Math.round(totalSeconds || 0))
+  const m = Math.floor(s / 60)
+  const sec = s % 60
+  if (!m) return `${sec}s`
+  return sec ? `${m}m ${sec}s` : `${m}m`
+}
+
 export function levelLabel(level) {
   if (!level) return ''
   return level.charAt(0) + level.slice(1).toLowerCase()

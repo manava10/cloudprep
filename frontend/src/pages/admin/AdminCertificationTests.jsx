@@ -3,25 +3,44 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Copy, Pencil, Trash2 } from 'lucide-react'
 import { adminApi } from '../../api/endpoints'
 import { DomainWeightBar } from '../../components/CertificationList'
-import { Badge, Button, ConfirmModal, EmptyState, ErrorState, Field, FormError, Modal, PageSkeleton, cx, useLoad, useToast } from '../../components/ui'
+import {
+  Badge,
+  Button,
+  ConfirmModal,
+  EmptyState,
+  ErrorState,
+  Field,
+  FormError,
+  Modal,
+  PageSkeleton,
+  cx,
+  invalidateCache,
+  useLoad,
+  useToast,
+} from '../../components/ui'
+import { useTitle } from '../../hooks/useTitle'
 import { formatDate, levelLabel } from '../../lib/format'
 
 export default function AdminCertificationTests() {
   const { certId } = useParams()
   const navigate = useNavigate()
   const toast = useToast()
-  const cert = useLoad(() => adminApi.certification(certId), [certId])
-  const tests = useLoad(() => adminApi.tests(certId), [certId])
+  const cert = useLoad(({ signal }) => adminApi.certification(certId, { signal }), [certId])
+  const tests = useLoad(({ signal }) => adminApi.tests(certId, { signal }), [certId])
   const [createOpen, setCreateOpen] = useState(false)
   const [newTest, setNewTest] = useState({ title: '', description: '' })
   const [createError, setCreateError] = useState('')
   const [busy, setBusy] = useState(null)
   const [toDelete, setToDelete] = useState(null)
 
+  useTitle(cert.data?.code ? `Admin · ${cert.data.code} tests` : 'Admin · Certification')
+
   if (cert.loading || tests.loading) return <PageSkeleton />
   if (cert.error) return <ErrorState error={cert.error} onRetry={cert.reload} />
   if (tests.error) return <ErrorState error={tests.error} onRetry={tests.reload} />
   const c = cert.data
+
+  const bustStudentCaches = () => invalidateCache('public-certs', 'certs', 'cert:', 'dashboard')
 
   const create = async (e) => {
     e.preventDefault()
@@ -29,6 +48,7 @@ export default function AdminCertificationTests() {
     setBusy('create')
     try {
       const t = await adminApi.createTest(certId, { ...newTest, published: false })
+      bustStudentCaches()
       navigate(`/admin/tests/${t.id}`)
     } catch (err) {
       setCreateError(err.message)
@@ -41,6 +61,7 @@ export default function AdminCertificationTests() {
     try {
       const updated = await adminApi.updateTest(t.id, { title: t.title, description: t.description, published: !t.published })
       tests.setData((list) => list.map((x) => (x.id === t.id ? updated : x)))
+      bustStudentCaches()
       toast(updated.published ? `"${t.title}" is now visible to students.` : `"${t.title}" is hidden from students.`)
     } catch (err) {
       toast(err.message, 'error')
@@ -54,6 +75,7 @@ export default function AdminCertificationTests() {
     try {
       const copy = await adminApi.duplicateTest(t.id)
       tests.setData((list) => [...list, copy])
+      bustStudentCaches()
       toast(`Copied to "${copy.title}". It starts unpublished.`)
     } catch (err) {
       toast(err.message, 'error')
@@ -67,6 +89,7 @@ export default function AdminCertificationTests() {
     try {
       await adminApi.deleteTest(toDelete.id)
       tests.setData((list) => list.filter((x) => x.id !== toDelete.id))
+      bustStudentCaches()
       toast('Mock test deleted.')
       setToDelete(null)
     } catch (err) {

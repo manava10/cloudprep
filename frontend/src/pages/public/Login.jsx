@@ -2,10 +2,13 @@ import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { authApi } from '../../api/endpoints'
 import { useAuth } from '../../auth/AuthContext'
+import { PasswordInput } from '../../components/PasswordField'
 import { AuthCard, TextLink } from '../../components/PublicLayout'
 import { Button, Field, FormError, useToast } from '../../components/ui'
+import { useTitle } from '../../hooks/useTitle'
 
 export default function Login() {
+  useTitle('Log in')
   const { signIn } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
@@ -73,7 +76,7 @@ export default function Login() {
         )}
         <Field label="Email" type="email" autoComplete="email" value={form.email} onChange={set('email')} />
         <div>
-          <Field label="Password" type="password" autoComplete="current-password" value={form.password} onChange={set('password')} />
+          <PasswordInput label="Password" autoComplete="current-password" value={form.password} onChange={set('password')} />
           <Link to="/forgot-password" className="mt-2 inline-block text-sm font-semibold text-pen hover:underline">
             Forgot password?
           </Link>

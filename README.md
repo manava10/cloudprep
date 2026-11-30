@@ -17,13 +17,17 @@ Admins can add other certifications from the admin portal, such as Solutions Arc
 - Sign up, verify by email (Gmail SMTP), log in, reset a forgotten password
 - **Exam mode**: the real time limit (90 min for CLF-C02), a server-enforced deadline and auto-submit when time runs out.
   Correct answers stay hidden until you submit.
-- **Practice mode**: no timer. Use "Check answer" to see whether you're right, with an explanation.
+- **Practice mode**: no timer. Use "Check answer" to see whether you're right, with an explanation, a note on why each
+  wrong option is wrong, the AWS services involved and a link to the AWS docs. Practice mode also shows each question's difficulty.
+- Answer options are shuffled per attempt, and questions can include code blocks (IAM policies, CLI commands) and diagrams
+- Time spent on each question is tracked (only while it's on screen) and shown in the report
 - OMR-style answer sheet to jump between questions, flag questions for review, and see what's answered at a glance
 - Answers save as you go, so you can close the tab and resume later
 - Cross out options you've ruled out (button or right-click). This is saved per attempt in the browser.
 - Warnings at 10, 5 and 1 minute left. The submit dialog lists unanswered and flagged questions so you can jump to them.
 - Score report: an estimated scaled score (100–1000), pass/fail against the certification's pass mark, a per-domain breakdown,
-  and a review of every question with explanations. You can filter the review to incorrect, unanswered or flagged questions.
+  a per-difficulty breakdown, average time per question, and a review of every question with explanations and per-option notes.
+  You can filter the review to incorrect, unanswered or flagged questions, or by domain or difficulty.
 - Results page: a clickable grid of every question (right, wrong or skipped), a "focus next" callout for your weakest domain, and your score change since your last attempt
 - Retake any test as often as you like. Question order is shuffled on every attempt.
 - Dashboard with a score trend chart against the pass mark, a "Study next" panel ranking your domains across all attempts, unfinished tests and history
@@ -32,7 +36,8 @@ Admins can add other certifications from the admin portal, such as Solutions Arc
 **Admins**
 - Create, edit, hide or delete **certifications**, with their exam-guide domains and weightings
 - Create **mock tests** inside a certification, then publish, unpublish, duplicate or delete them
-- Add, edit and delete **questions**: single answer or multiple response ("Choose TWO"), domain tag and explanation
+- Add, edit and delete **questions**: single answer or multiple response ("Choose TWO"), domain tag, explanation,
+  difficulty, AWS service tags, reference link, image link and a "why" note per option
 - **Bulk import** questions as JSON (paste or upload a file)
 - Coverage panel showing how many questions each domain has compared with the exam-guide weighting
 - Manage users (promote a user to admin or back to student) and see platform stats
@@ -65,6 +70,8 @@ React (Vite)  ──/api──►  Spring Boot REST API  ──JPA──►  Pos
 - **The server enforces the exam timer.** The deadline is stored when the attempt starts. Saving an answer after the deadline auto-submits the attempt and returns `409 TIME_UP`, so changing the browser clock doesn't help.
 - **Correct answers never reach the browser during an exam.** The "session" DTO leaves out the `correct` flags. They are only sent in practice mode after "Check answer", or in the result after submitting.
 - **Options are edited in place.** Admin edits keep option ids stable, so past attempts still show what the student picked.
+- **No hints leak before you answer.** Service tags and per-option notes would give the answer away, so the API only sends them after "Check answer" or submit.
+- **Seed upgrades never overwrite admin edits.** On startup the seeder fills in new fields (difficulty, tags, links, option notes) on already-seeded questions, but only where they are empty.
 - **The scaled score is an estimate.** AWS's real scaled scoring isn't public, so CloudPrep maps the percentage linearly onto 100–1000.
 
 ---
@@ -156,15 +163,21 @@ mvn test
     "domain": "Design Secure Architectures",
     "text": "A company needs to ...?",
     "explanation": "Why the correct answer is correct.",
+    "difficulty": "MEDIUM",
+    "services": ["Amazon S3", "AWS KMS"],
+    "referenceUrl": "https://docs.aws.amazon.com/...",
+    "imageUrl": null,
     "options": [
       { "text": "Option A", "correct": true },
-      { "text": "Option B", "correct": false },
-      { "text": "Option C", "correct": false },
-      { "text": "Option D", "correct": false }
+      { "text": "Option B", "correct": false, "explanation": "Why B is wrong." },
+      { "text": "Option C", "correct": false, "explanation": "Why C is wrong." },
+      { "text": "Option D", "correct": false, "explanation": "Why D is wrong." }
     ]
   }
 ]
 ```
+- Only `text` and `options` are required. `difficulty` is `EASY`, `MEDIUM` or `HARD`. Links must start with `http(s)://`.
+- In question text, wrap code in ``` fences on their own lines; use `backticks` for short inline code.
 - `domain` must match a domain name of the certification (it isn't case-sensitive). Leave it out for an untagged question.
 - A question with 2 or more correct options becomes multiple response automatically. You can also set `"type": "SINGLE"` or `"MULTIPLE"`.
 - If any question is invalid, nothing is imported, and the error says which question failed.

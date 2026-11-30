@@ -6,6 +6,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Free full-length AWS certification mock tests with timed exam mode, practice mode and domain-wise score reports." />
     <title>CloudPrep: free AWS mock tests</title>
+    <script>
+      ;(() => {
+        try {
+          const pref = localStorage.getItem('cloudprep.theme') || 'system'
+          const dark = pref === 'dark' || (pref === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+          if (dark) document.documentElement.dataset.theme = 'dark'
+        } catch {}
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

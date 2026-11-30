@@ -168,11 +168,17 @@ public class AdminCatalogService {
             Question nq = new Question();
             nq.setText(q.getText());
             nq.setExplanation(q.getExplanation());
+            nq.setDifficulty(q.getDifficulty());
+            nq.setServiceList(q.serviceList());
+            nq.setReferenceUrl(q.getReferenceUrl());
+            nq.setImageUrl(q.getImageUrl());
             nq.setType(q.getType());
             nq.setDomain(q.getDomain());
             nq.setOrderIndex(q.getOrderIndex());
             for (AnswerOption o : q.getOptions()) {
-                nq.addOption(new AnswerOption(o.getText(), o.isCorrect(), o.getOrderIndex()));
+                AnswerOption no = new AnswerOption(o.getText(), o.isCorrect(), o.getOrderIndex());
+                no.setExplanation(o.getExplanation());
+                nq.addOption(no);
             }
             copy.addQuestion(nq);
         }
@@ -254,9 +260,19 @@ public class AdminCatalogService {
             q.setExplanation(iq.explanation());
             q.setType(type);
             q.setDomain(domain);
+            try {
+                q.setDifficulty(QuestionRules.parseDifficulty(iq.difficulty()));
+                q.setServiceList(QuestionRules.cleanServices(iq.services()));
+                q.setReferenceUrl(QuestionRules.checkUrl(iq.referenceUrl(), "Reference link"));
+                q.setImageUrl(QuestionRules.checkUrl(iq.imageUrl(), "Image link"));
+            } catch (ApiException e) {
+                throw ApiException.badRequest(where + e.getMessage());
+            }
             int o = 0;
             for (ImportOption io : iq.options()) {
-                q.addOption(new AnswerOption(io.text().trim(), io.correct(), o++));
+                AnswerOption opt = new AnswerOption(io.text().trim(), io.correct(), o++);
+                opt.setExplanation(io.explanation());
+                q.addOption(opt);
             }
             built.add(q);
         }
@@ -297,6 +313,10 @@ public class AdminCatalogService {
         q.setExplanation(req.explanation() == null ? null : req.explanation().trim());
         q.setType(type);
         q.setDomain(domain);
+        q.setDifficulty(req.difficulty());
+        q.setServiceList(QuestionRules.cleanServices(req.services()));
+        q.setReferenceUrl(QuestionRules.checkUrl(req.referenceUrl(), "Reference link"));
+        q.setImageUrl(QuestionRules.checkUrl(req.imageUrl(), "Image link"));
 
         // Update options in place (keeps ids stable so past attempts still show what was picked).
         Map<Long, AnswerOption> existing = new HashMap<>();
@@ -313,6 +333,7 @@ public class AdminCatalogService {
                 opt.setCorrect(or.correct());
                 opt.setOrderIndex(index);
             }
+            opt.setExplanation(or.explanation());
             keep.add(opt);
             index++;
         }
@@ -358,7 +379,9 @@ public class AdminCatalogService {
         return new AdminQuestion(q.getId(), q.getOrderIndex(),
                 q.getDomain() == null ? null : q.getDomain().getId(),
                 q.getDomain() == null ? null : q.getDomain().getName(),
-                q.getType(), q.getText(), q.getExplanation(),
-                q.getOptions().stream().map(o -> new AdminOption(o.getId(), o.getText(), o.isCorrect())).toList());
+                q.getType(), q.getText(), q.getExplanation(), q.getDifficulty(), q.serviceList(),
+                q.getReferenceUrl(), q.getImageUrl(),
+                q.getOptions().stream()
+                        .map(o -> new AdminOption(o.getId(), o.getText(), o.isCorrect(), o.getExplanation())).toList());
     }
 }

@@ -1,5 +1,6 @@
 package com.cloudprep.attempt;
 
+import com.cloudprep.exam.Difficulty;
 import com.cloudprep.exam.QuestionType;
 import jakarta.validation.constraints.NotNull;
 
@@ -17,7 +18,8 @@ public final class AttemptDtos {
     }
 
     /** Both fields optional: send only what changed. */
-    public record SaveAnswerRequest(List<Long> selectedOptionIds, Boolean flagged) {
+    /** All fields optional. timeSpentSeconds is added to the question's total (time since the last save). */
+    public record SaveAnswerRequest(List<Long> selectedOptionIds, Boolean flagged, Integer timeSpentSeconds) {
     }
 
     public record SavedAnswer(Long questionId, Set<Long> selectedOptionIds, boolean flagged) {
@@ -25,7 +27,8 @@ public final class AttemptDtos {
 
     // ---------- while taking a test (no correct answers leaked) ----------
 
-    public record SessionOption(Long id, String text) {
+    /** explanation is only filled once the answer is revealed (practice mode, after "Check answer"). */
+    public record SessionOption(Long id, String text, String explanation) {
     }
 
     public record SessionQuestion(
@@ -43,7 +46,14 @@ public final class AttemptDtos {
             boolean checked,
             Boolean correct,
             Set<Long> correctOptionIds,
-            String explanation) {
+            String explanation,
+            /** Shown in practice mode; hidden in exam mode like the real exam. */
+            Difficulty difficulty,
+            List<String> services,
+            String imageUrl,
+            /** Practice mode, after "Check answer". */
+            String referenceUrl,
+            int timeSpentSeconds) {
     }
 
     public record AttemptSession(
@@ -62,7 +72,12 @@ public final class AttemptDtos {
             List<SessionQuestion> questions) {
     }
 
-    public record CheckResult(Long questionId, boolean correct, Set<Long> correctOptionIds, String explanation) {
+    public record OptionNote(Long id, String explanation) {
+    }
+
+    public record CheckResult(Long questionId, boolean correct, Set<Long> correctOptionIds, String explanation,
+                              List<OptionNote> optionExplanations, String referenceUrl,
+                              List<String> services) {
     }
 
     // ---------- history & results ----------
@@ -84,21 +99,28 @@ public final class AttemptDtos {
             Integer correctCount,
             Double scorePercent,
             Integer scaledScore,
-            Boolean passed) {
+            Boolean passed,
+            /** Submitted attempts only. */
+            Long timeTakenSeconds) {
 
         public static AttemptSummary from(Attempt a) {
             var test = a.getMockTest();
             var cert = test.getCertification();
+            Long taken = a.getSubmittedAt() == null ? null
+                    : Math.max(0, java.time.Duration.between(a.getStartedAt(), a.getSubmittedAt()).getSeconds());
             return new AttemptSummary(a.getId(), test.getId(), test.getTitle(), cert.getId(), cert.getCode(), cert.getName(),
                     a.getMode(), a.getStatus(), a.getStartedAt(), a.getDeadline(), a.getSubmittedAt(), a.getTotalQuestions(),
-                    a.getCorrectCount(), a.getScorePercent(), a.getScaledScore(), a.getPassed());
+                    a.getCorrectCount(), a.getScorePercent(), a.getScaledScore(), a.getPassed(), taken);
         }
     }
 
     public record DomainScore(String domain, int total, int correct, double percent) {
     }
 
-    public record ReviewOption(Long id, String text, boolean correct) {
+    public record DifficultyScore(Difficulty difficulty, int total, int correct, double percent) {
+    }
+
+    public record ReviewOption(Long id, String text, boolean correct, String explanation) {
     }
 
     public record ReviewQuestion(
@@ -112,7 +134,12 @@ public final class AttemptDtos {
             boolean answered,
             boolean correct,
             boolean flagged,
-            String explanation) {
+            String explanation,
+            Difficulty difficulty,
+            List<String> services,
+            String imageUrl,
+            String referenceUrl,
+            int timeSpentSeconds) {
     }
 
     public record AttemptResult(
@@ -123,6 +150,9 @@ public final class AttemptDtos {
             int incorrectCount,
             int unansweredCount,
             List<DomainScore> domainScores,
+            List<DifficultyScore> difficultyScores,
+            /** Based on time recorded per question (0 if none was recorded). */
+            long averageSecondsPerQuestion,
             List<ReviewQuestion> questions) {
     }
 }

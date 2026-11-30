@@ -1,9 +1,11 @@
 import { catalogApi } from '../../api/endpoints'
 import CertificationList from '../../components/CertificationList'
 import { EmptyState, ErrorState, PageSkeleton, useLoad } from '../../components/ui'
+import { useTitle } from '../../hooks/useTitle'
 
 export default function Tests() {
-  const { data, error, loading, reload } = useLoad(() => catalogApi.certifications(), [], 'certs')
+  useTitle('Mock tests')
+  const { data, error, loading, reload } = useLoad(({ signal }) => catalogApi.certifications({ signal }), [], 'certs')
   if (loading) return <PageSkeleton />
   if (error) return <ErrorState error={error} onRetry={reload} />
   return (

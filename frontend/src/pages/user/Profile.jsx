@@ -1,17 +1,15 @@
 import { useState } from 'react'
-import { Check, Eye, EyeOff, KeyRound, Mail, ShieldCheck, UserRound } from 'lucide-react'
+import { KeyRound, Mail, Monitor, Moon, Palette, ShieldCheck, Sun, UserRound } from 'lucide-react'
 import { authApi } from '../../api/endpoints'
 import { useAuth } from '../../auth/AuthContext'
+import { PasswordInput, PasswordRules, isStrongPassword } from '../../components/PasswordField'
 import { Badge, Button, Field, FormError, cx, useToast } from '../../components/ui'
+import { useTitle } from '../../hooks/useTitle'
 import { formatDate } from '../../lib/format'
-
-const RULES = [
-  { test: (p) => p.length >= 8, label: 'At least 8 characters' },
-  { test: (p) => /[A-Za-z]/.test(p), label: 'A letter' },
-  { test: (p) => /\d/.test(p), label: 'A number' },
-]
+import { useTheme } from '../../theme/ThemeContext'
 
 export default function Profile() {
+  useTitle('Profile')
   const { user, setUser } = useAuth()
   const toast = useToast()
 
@@ -19,10 +17,11 @@ export default function Profile() {
     <div className="max-w-3xl space-y-6">
       <div>
         <h1 className="text-3xl font-bold wide">Profile</h1>
-        <p className="mt-1 text-ink-soft">Your account details and password.</p>
+        <p className="mt-1 text-ink-soft">Your account details, theme preference and password.</p>
       </div>
 
       <AccountSection user={user} setUser={setUser} toast={toast} />
+      <AppearanceSection />
       <PasswordSection toast={toast} />
       <ResetLinkSection email={user.email} toast={toast} />
     </div>
@@ -41,6 +40,40 @@ function Section({ icon: Icon, title, description, children }) {
       </div>
       <div>{children}</div>
     </section>
+  )
+}
+
+function AppearanceSection() {
+  const { preference, setPreference } = useTheme()
+  const options = [
+    { id: 'light', label: 'Light', icon: Sun },
+    { id: 'dark', label: 'Dark', icon: Moon },
+    { id: 'system', label: 'System', icon: Monitor },
+  ]
+  return (
+    <Section icon={Palette} title="Appearance" description="Pick a light paper look or a low-glare dark study theme.">
+      <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Theme preference">
+        {options.map(({ id, label, icon: Icon }) => {
+          const active = preference === id
+          return (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => setPreference(id)}
+              className={cx(
+                'flex items-center justify-center gap-2 rounded-[6px] border px-3 py-2.5 text-sm font-semibold transition-colors',
+                active ? 'border-pen bg-pen-wash text-pen-dark' : 'border-rule-strong bg-sheet text-ink-soft hover:border-ink-soft hover:text-ink',
+              )}
+            >
+              <Icon className="size-4" aria-hidden />
+              {label}
+            </button>
+          )
+        })}
+      </div>
+    </Section>
   )
 }
 
@@ -83,33 +116,6 @@ function AccountSection({ user, setUser, toast }) {
   )
 }
 
-function PasswordInput({ label, value, onChange, autoComplete, show, onToggle }) {
-  return (
-    <Field label={label}>
-      {(id) => (
-        <div className="relative">
-          <input
-            id={id}
-            className="field pr-11"
-            type={show ? 'text' : 'password'}
-            value={value}
-            onChange={onChange}
-            autoComplete={autoComplete}
-          />
-          <button
-            type="button"
-            onClick={onToggle}
-            className="absolute right-1.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-[6px] text-muted hover:bg-ink/5 hover:text-ink"
-            aria-label={show ? 'Hide passwords' : 'Show passwords'}
-          >
-            {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-          </button>
-        </div>
-      )}
-    </Field>
-  )
-}
-
 function PasswordSection({ toast }) {
   const [form, setForm] = useState({ current: '', next: '', confirm: '' })
   const [show, setShow] = useState(false)
@@ -117,7 +123,7 @@ function PasswordSection({ toast }) {
   const [saving, setSaving] = useState(false)
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
 
-  const strongEnough = RULES.every((r) => r.test(form.next))
+  const strongEnough = isStrongPassword(form.next)
   const matches = form.next && form.next === form.confirm
   const canSave = form.current && strongEnough && matches
 
@@ -140,26 +146,32 @@ function PasswordSection({ toast }) {
     <Section icon={KeyRound} title="Change password" description="Use your current password to set a new one.">
       <form onSubmit={save} className="space-y-4">
         <FormError message={error} />
-        <PasswordInput label="Current password" value={form.current} onChange={set('current')} autoComplete="current-password"
-          show={show} onToggle={() => setShow((s) => !s)} />
-        <PasswordInput label="New password" value={form.next} onChange={set('next')} autoComplete="new-password"
-          show={show} onToggle={() => setShow((s) => !s)} />
-        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label="Password requirements">
-          {RULES.map((r) => {
-            const ok = r.test(form.next)
-            return (
-              <li key={r.label} className={cx('flex items-center gap-1.5', ok ? 'text-pass' : 'text-muted')}>
-                <Check className={cx('size-3.5', !ok && 'opacity-30')} aria-hidden />
-                {r.label}
-              </li>
-            )
-          })}
-        </ul>
-        <div>
-          <PasswordInput label="Confirm new password" value={form.confirm} onChange={set('confirm')} autoComplete="new-password"
-            show={show} onToggle={() => setShow((s) => !s)} />
-          {form.confirm && !matches && <p className="mt-1.5 text-sm text-omr">The two new passwords don't match.</p>}
-        </div>
+        <PasswordInput
+          label="Current password"
+          value={form.current}
+          onChange={set('current')}
+          autoComplete="current-password"
+          show={show}
+          onToggle={() => setShow((s) => !s)}
+        />
+        <PasswordInput
+          label="New password"
+          value={form.next}
+          onChange={set('next')}
+          autoComplete="new-password"
+          show={show}
+          onToggle={() => setShow((s) => !s)}
+        />
+        <PasswordRules password={form.next} />
+        <PasswordInput
+          label="Confirm new password"
+          value={form.confirm}
+          onChange={set('confirm')}
+          autoComplete="new-password"
+          show={show}
+          onToggle={() => setShow((s) => !s)}
+          error={form.confirm && !matches ? "The two new passwords don't match." : undefined}
+        />
         <Button type="submit" loading={saving} disabled={!canSave}>
           Change password
         </Button>

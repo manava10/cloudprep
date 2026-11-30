@@ -3,10 +3,12 @@ import { ChevronRight } from 'lucide-react'
 import { adminApi } from '../../api/endpoints'
 import { DomainWeightBar } from '../../components/CertificationList'
 import { Badge, Button, EmptyState, ErrorState, PageSkeleton, useLoad } from '../../components/ui'
+import { useTitle } from '../../hooks/useTitle'
 import { levelLabel } from '../../lib/format'
 
 export default function AdminCertifications() {
-  const { data, error, loading, reload } = useLoad(() => adminApi.certifications(), [])
+  useTitle('Admin · Certifications')
+  const { data, error, loading, reload } = useLoad(({ signal }) => adminApi.certifications({ signal }), [])
   if (loading) return <PageSkeleton />
   if (error) return <ErrorState error={error} onRetry={reload} />
 

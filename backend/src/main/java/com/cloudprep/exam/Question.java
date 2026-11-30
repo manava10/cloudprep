@@ -3,6 +3,7 @@ package com.cloudprep.exam;
 import jakarta.persistence.*;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -37,6 +38,23 @@ public class Question {
     @Column(name = "order_index", nullable = false)
     private int orderIndex;
 
+    /** Optional. Shown on results and in practice mode. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "difficulty", length = 10)
+    private Difficulty difficulty;
+
+    /** AWS services the question is about, comma-separated, e.g. "EC2,Spot Instances". */
+    @Column(name = "services", length = 500)
+    private String services;
+
+    /** Link to the official AWS documentation for "Learn more". */
+    @Column(name = "reference_url", length = 1000)
+    private String referenceUrl;
+
+    /** Optional diagram/screenshot shown under the question text. */
+    @Column(name = "image_url", length = 1000)
+    private String imageUrl;
+
     @OneToMany(mappedBy = "question", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("orderIndex ASC, id ASC")
     private List<AnswerOption> options = new ArrayList<>();
@@ -52,6 +70,52 @@ public class Question {
 
     public int correctCount() {
         return (int) options.stream().filter(AnswerOption::isCorrect).count();
+    }
+
+    public List<String> serviceList() {
+        if (services == null || services.isBlank()) return List.of();
+        return Arrays.stream(services.split(",")).map(String::trim).filter(x -> !x.isEmpty()).toList();
+    }
+
+    public void setServiceList(List<String> list) {
+        if (list == null) {
+            this.services = null;
+            return;
+        }
+        String joined = String.join(",", list.stream().map(String::trim).filter(x -> !x.isEmpty()).distinct().toList());
+        this.services = joined.isEmpty() ? null : joined;
+    }
+
+    public Difficulty getDifficulty() {
+        return difficulty;
+    }
+
+    public void setDifficulty(Difficulty difficulty) {
+        this.difficulty = difficulty;
+    }
+
+    public String getServices() {
+        return services;
+    }
+
+    public String getReferenceUrl() {
+        return referenceUrl;
+    }
+
+    public void setReferenceUrl(String referenceUrl) {
+        this.referenceUrl = blankToNull(referenceUrl);
+    }
+
+    public String getImageUrl() {
+        return imageUrl;
+    }
+
+    public void setImageUrl(String imageUrl) {
+        this.imageUrl = blankToNull(imageUrl);
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
     }
 
     public Long getId() {

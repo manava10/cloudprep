@@ -1,6 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
+import { useId } from 'react'
 import { Link } from 'react-router-dom'
-import { CircleCheck, CircleAlert, Loader2, X } from 'lucide-react'
+import { CircleAlert, Loader2 } from 'lucide-react'
+import { Modal } from './Modal'
+
+export { Modal, useFocusTrap } from './Modal'
+export { ToastProvider, useToast } from './Toast'
+export { clearCache, invalidateCache, primeCache, takeCached, useLoad } from '../lib/cache'
 
 export function cx(...parts) {
   return parts.filter(Boolean).join(' ')
@@ -11,8 +16,8 @@ export function cx(...parts) {
 /** CloudPrep mark: a cloud holding a row of answer bubbles with "B" marked. */
 export function LogoMark({ size = 28, light = false, className }) {
   const body = light ? '#ffffff' : 'var(--color-ink)'
-  const hole = light ? 'var(--color-ink)' : '#ffffff'
-  const mark = light ? 'var(--color-pen)' : '#8ea0ff'
+  const hole = light ? '#1a2151' : 'var(--color-sheet)'
+  const mark = light ? '#6e88ff' : '#8ea0ff'
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden className={className}>
       <g fill={body}>
@@ -31,11 +36,15 @@ export function LogoMark({ size = 28, light = false, className }) {
   )
 }
 
-export function Logo({ to = '/', light = false, size = 30 }) {
+export function Logo({ to = '/', light = false, size = 30, onClick }) {
   return (
-    <Link to={to} aria-label="CloudPrep home"
+    <Link
+      to={to}
+      onClick={onClick}
+      aria-label="CloudPrep home"
       className={cx('inline-flex items-center gap-2 text-[19px] font-extrabold tracking-[-0.02em]', light ? 'text-white' : 'text-ink')}
-      style={{ fontStretch: '118%' }}>
+      style={{ fontStretch: '118%' }}
+    >
       <LogoMark size={size} light={light} />
       CloudPrep
     </Link>
@@ -169,7 +178,7 @@ export function ErrorState({ error, onRetry }) {
 }
 
 const badgeTones = {
-  neutral: 'bg-ink/5 text-ink-soft',
+  neutral: 'bg-ink/8 text-ink-soft',
   pen: 'bg-pen-wash text-pen-dark',
   pass: 'bg-pass-wash text-pass',
   fail: 'bg-omr-wash text-omr',
@@ -192,7 +201,7 @@ export function Bubble({ label, state = 'empty', size = 'md', square = false }) 
   const s = size === 'sm' ? 'size-6 text-[11px]' : 'size-8 text-sm'
   const styles = {
     empty: 'border-ink-soft/60 text-ink-soft bg-sheet',
-    filled: 'border-ink bg-ink text-white',
+    filled: 'border-ink bg-ink text-paper',
     correct: 'border-pass bg-pass text-white',
     wrong: 'border-omr bg-omr text-white',
     missed: 'border-pass text-pass bg-pass-wash border-dashed',
@@ -212,48 +221,6 @@ export function Bubble({ label, state = 'empty', size = 'md', square = false }) 
   )
 }
 
-/* ---------------------------------------------------------------- modal */
-
-export function Modal({ open, onClose, title, children, footer, wide = false }) {
-  const ref = useRef(null)
-  useEffect(() => {
-    if (!open) return
-    const prev = document.activeElement
-    const onKey = (e) => e.key === 'Escape' && onClose?.()
-    document.addEventListener('keydown', onKey)
-    document.body.style.overflow = 'hidden'
-    ref.current?.focus()
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = ''
-      prev?.focus?.()
-    }
-  }, [open, onClose])
-  if (!open) return null
-  return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 p-4 sm:items-center">
-      <div className="absolute inset-0" onClick={onClose} aria-hidden />
-      <div
-        ref={ref}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className={cx('panel relative my-8 w-full shadow-xl outline-none', wide ? 'max-w-3xl' : 'max-w-md')}
-      >
-        <div className="flex items-center justify-between border-b border-rule px-5 py-4">
-          <h2 className="text-lg font-bold">{title}</h2>
-          <button onClick={onClose} className="rounded p-1 text-muted hover:bg-ink/5 hover:text-ink" aria-label="Close">
-            <X className="size-5" />
-          </button>
-        </div>
-        <div className="px-5 py-5">{children}</div>
-        {footer && <div className="flex justify-end gap-2 border-t border-rule px-5 py-3.5">{footer}</div>}
-      </div>
-    </div>
-  )
-}
-
 export function ConfirmModal({ open, title, children, confirmLabel, danger = false, loading, onConfirm, onClose }) {
   return (
     <Modal
@@ -262,7 +229,7 @@ export function ConfirmModal({ open, title, children, confirmLabel, danger = fal
       title={title}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose} disabled={loading}>
             Cancel
           </Button>
           <Button variant={danger ? 'danger' : 'primary'} loading={loading} onClick={onConfirm}>
@@ -274,125 +241,6 @@ export function ConfirmModal({ open, title, children, confirmLabel, danger = fal
       <div className="text-ink-soft">{children}</div>
     </Modal>
   )
-}
-
-/* ---------------------------------------------------------------- toasts */
-
-const ToastContext = createContext(() => {})
-
-export function ToastProvider({ children }) {
-  const [toasts, setToasts] = useState([])
-  const push = useCallback((message, tone = 'success') => {
-    const id = Math.random().toString(36).slice(2)
-    setToasts((t) => [...t, { id, message, tone }])
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3800)
-  }, [])
-  return (
-    <ToastContext.Provider value={push}>
-      {children}
-      <div className="pointer-events-none fixed bottom-4 left-1/2 z-[60] flex w-[min(92vw,420px)] -translate-x-1/2 flex-col gap-2" aria-live="polite">
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            className={cx(
-              'toast-in pointer-events-auto flex items-start gap-2.5 rounded-[6px] px-4 py-3 text-sm font-medium text-white shadow-lg',
-              t.tone === 'error' ? 'bg-omr' : 'bg-ink',
-            )}
-          >
-            {t.tone === 'error' ? <CircleAlert className="mt-0.5 size-4 shrink-0" /> : <CircleCheck className="mt-0.5 size-4 shrink-0" />}
-            {t.message}
-          </div>
-        ))}
-      </div>
-    </ToastContext.Provider>
-  )
-}
-
-export function useToast() {
-  return useContext(ToastContext)
-}
-
-/* ---------------------------------------------------------------- data hook */
-
-/*
- * Small in-memory cache so pages you've already seen open instantly.
- * useLoad shows the cached copy straight away and refreshes it in the background
- * ("stale-while-revalidate"), so going back to the dashboard or a report doesn't flash a spinner.
- */
-const cache = new Map()
-
-/** Store data under a key, e.g. after submitting a test we already have its result. */
-export function primeCache(key, data) {
-  cache.set(key, data)
-}
-
-/** Drop cached entries whose key starts with any of the prefixes (e.g. after a change). */
-export function invalidateCache(...prefixes) {
-  for (const k of [...cache.keys()]) {
-    if (prefixes.some((p) => k.startsWith(p))) cache.delete(k)
-  }
-}
-
-/** Read and remove a one-time cached value (e.g. a test session handed from one page to the next). */
-export function takeCached(key) {
-  const v = cache.get(key)
-  // Removed shortly after, not immediately: React's dev mode runs effects twice in a row.
-  if (v !== undefined) setTimeout(() => cache.delete(key), 1000)
-  return v
-}
-
-export function clearCache() {
-  cache.clear()
-}
-
-/**
- * const { data, error, loading, reload, setData } = useLoad(() => api.x(), [deps], 'cache-key')
- * Without a key it behaves like a plain loader. Pass { revalidate: false } for data that never
- * changes once cached (e.g. a submitted test's report), so it isn't fetched again.
- */
-export function useLoad(fn, deps = [], key, { revalidate = true } = {}) {
-  const initial = key && cache.has(key) ? cache.get(key) : null
-  const [state, setState] = useState({ data: initial, error: null, loading: initial == null })
-  const [tick, setTick] = useState(0)
-  const depsKey = JSON.stringify(deps)
-  const lastKey = useRef(depsKey)
-  useEffect(() => {
-    let alive = true
-    const sameDeps = lastKey.current === depsKey
-    lastKey.current = depsKey
-    const cached = key && cache.has(key) ? cache.get(key) : null
-    setState((s) => {
-      if (cached != null) return { data: cached, loading: false, error: null }
-      // A reload() keeps showing the current data; new deps without cache show the skeleton.
-      return sameDeps && s.data != null ? { ...s, error: null } : { data: null, loading: true, error: null }
-    })
-    if (cached != null && !revalidate && tick === 0) return () => {}
-    fn()
-      .then((data) => {
-        if (key) cache.set(key, data)
-        if (alive) setState({ data, error: null, loading: false })
-      })
-      .catch((error) => {
-        if (!alive) return
-        // Keep showing cached data if a background refresh fails.
-        setState((s) => (s.data != null ? { ...s, loading: false } : { data: null, error, loading: false }))
-      })
-    return () => {
-      alive = false
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [depsKey, tick, key])
-  const reload = useCallback(() => setTick((t) => t + 1), [])
-  const setData = useCallback(
-    (updater) =>
-      setState((s) => {
-        const data = typeof updater === 'function' ? updater(s.data) : updater
-        if (key) cache.set(key, data)
-        return { ...s, data }
-      }),
-    [key],
-  )
-  return { ...state, reload, setData }
 }
 
 /* ---------------------------------------------------------------- skeletons */

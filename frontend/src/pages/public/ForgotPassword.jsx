@@ -2,8 +2,10 @@ import { useState } from 'react'
 import { authApi } from '../../api/endpoints'
 import { AuthCard, TextLink } from '../../components/PublicLayout'
 import { Button, Field, FormError } from '../../components/ui'
+import { useTitle } from '../../hooks/useTitle'
 
 export default function ForgotPassword() {
+  useTitle('Forgot password')
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
   const [error, setError] = useState('')
